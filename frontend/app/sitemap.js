@@ -1,0 +1,2 @@
+import {getServerData} from '../lib/api';
+export default async function sitemap(){const base=(process.env.NEXT_PUBLIC_SITE_URL||'http://localhost:3000').replace(/\/$/,'');const result=await getServerData('/products?per_page=48');const urls=[{url:base,lastModified:new Date()},{url:`${base}/shop`,lastModified:new Date()},{url:`${base}/about`,lastModified:new Date()},{url:`${base}/contact`,lastModified:new Date()}];for(const p of result?.data||[])if(p.slug)urls.push({url:`${base}/product/${p.slug}`,lastModified:p.updated_at?new Date(p.updated_at):new Date()});return urls;}

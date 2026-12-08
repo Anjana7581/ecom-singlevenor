@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4B5563"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#3730A3"/>
+    </linearGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F2937"/>
+      <stop offset="1" stop-color="#030712"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="452" rx="170" ry="14" fill="#0F172A" opacity=".10"/>
+  <!-- headband -->
+  <path d="M96 290 C 96 150, 170 72, 256 72 C 342 72, 416 150, 416 290" fill="none" stroke="url(#band)" stroke-width="30" stroke-linecap="round"/>
+  <path d="M118 250 C 124 150, 186 98, 256 98 C 326 98, 388 150, 394 250" fill="none" stroke="#9CA3AF" stroke-width="6" stroke-linecap="round" opacity=".5"/>
+  <!-- sliders -->
+  <rect x="82" y="262" width="28" height="52" rx="8" fill="#9CA3AF"/>
+  <rect x="402" y="262" width="28" height="52" rx="8" fill="#9CA3AF"/>
+  <!-- left cup -->
+  <rect x="58" y="300" width="112" height="146" rx="50" fill="url(#cup)"/>
+  <rect x="140" y="312" width="44" height="122" rx="20" fill="url(#pad)"/>
+  <rect x="82" y="330" width="10" height="86" rx="5" fill="#fff" opacity=".35"/>
+  <!-- right cup -->
+  <rect x="342" y="300" width="112" height="146" rx="50" fill="url(#cup)"/>
+  <rect x="328" y="312" width="44" height="122" rx="20" fill="url(#pad)"/>
+  <rect x="420" y="330" width="10" height="86" rx="5" fill="#fff" opacity=".35"/>
+  <!-- LED -->
+  <circle cx="420" cy="430" r="5" fill="#34D399"/>
+</svg>

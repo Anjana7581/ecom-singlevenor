@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#334155"/>
+      <stop offset="0.55" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#111827"/>
+      <stop offset="0.5" stop-color="#374151"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="256" cy="362" rx="190" ry="16" fill="#0F172A" opacity=".10"/>
+  <!-- temples -->
+  <path d="M40 214 L14 196" stroke="url(#frame)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M472 214 L498 196" stroke="url(#frame)" stroke-width="14" stroke-linecap="round"/>
+  <!-- top bar -->
+  <path d="M36 206 C 90 186, 200 186, 236 204 L 276 204 C 312 186, 422 186, 476 206" fill="none" stroke="url(#frame)" stroke-width="16" stroke-linecap="round"/>
+  <!-- lenses -->
+  <path d="M44 212 C 44 196, 70 192, 130 192 C 196 192, 230 200, 232 222 C 236 262, 222 318, 160 326 C 92 334, 56 300, 48 262 C 45 246, 44 228, 44 212 Z" fill="url(#lens)" stroke="#0B1120" stroke-width="10"/>
+  <path d="M468 212 C 468 196, 442 192, 382 192 C 316 192, 282 200, 280 222 C 276 262, 290 318, 352 326 C 420 334, 456 300, 464 262 C 467 246, 468 228, 468 212 Z" fill="url(#lens)" stroke="#0B1120" stroke-width="10"/>
+  <!-- bridge -->
+  <path d="M232 222 C 244 210, 268 210, 280 222" fill="none" stroke="#111827" stroke-width="12" stroke-linecap="round"/>
+  <!-- reflections -->
+  <path d="M72 214 C 100 204, 150 204, 176 210 L 98 300 C 74 284, 64 252, 72 214 Z" fill="url(#shine)"/>
+  <path d="M308 214 C 336 204, 386 204, 412 210 L 334 300 C 310 284, 300 252, 308 214 Z" fill="url(#shine)"/>
+  <!-- gold accents -->
+  <circle cx="54" cy="208" r="6" fill="#F59E0B"/>
+  <circle cx="458" cy="208" r="6" fill="#F59E0B"/>
+</svg>

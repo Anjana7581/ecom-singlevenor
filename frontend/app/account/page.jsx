@@ -1,0 +1,11 @@
+'use client';
+import Link from 'next/link';
+import {useEffect,useState} from 'react';
+import {api,warmSession,money} from '../../lib/api';
+import {Loading,Notice,Empty} from '../../components/feedback';
+export default function AccountPage(){const [user,setUser]=useState(null);const [orders,setOrders]=useState([]);const [error,setError]=useState('');const [loading,setLoading]=useState(true);
+ useEffect(()=>{(async()=>{try{const me=await warmSession();if(!me.authenticated){window.location.href='/login';return;}setUser(me.user);const r=await api('/orders');setOrders(r.data||[]);}catch(e){setError(e.message);}finally{setLoading(false);}})();},[]);
+ async function logout(){try{await api('/customer/logout',{method:'POST'});window.location.href='/';}catch(e){setError(e.message);}}
+ if(loading)return <div className="page-wrap"><Loading label="Loading your account…"/></div>;
+ return <div className="page-wrap"><span className="eyebrow">Your space</span><div style={{display:'flex',justifyContent:'space-between',gap:16,alignItems:'center'}}><div><h1 className="page-title">Hello, {user?.name||'there'}</h1><p className="muted">{user?.email}</p></div><button className="button outline" onClick={logout}>Sign out</button></div><Notice>{error}</Notice><div className="account-links"><Link className="account-link" href="/account/orders">My orders<span>Track your purchases</span></Link><Link className="account-link" href="/account/addresses">Addresses<span>Manage delivery details</span></Link><Link className="account-link" href="/wishlist">Wishlist<span>Your saved products</span></Link></div><div className="panel"><h2 style={{fontFamily:'Manrope'}}>Recent orders</h2>{orders.length?<table className="table"><thead><tr><th>Order</th><th>Date</th><th>Status</th><th>Total</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td><Link className="text-link" href={`/account/orders/${o.order_number}`}>{o.order_number}</Link></td><td>{new Date(o.created_at).toLocaleDateString()}</td><td><span className="pill">{o.status}</span></td><td>{money(o.total)}</td></tr>)}</tbody></table>:<Empty title="No orders yet">Your orders will appear here after your first purchase. <Link className="text-link" href="/shop">Start shopping →</Link></Empty>}</div></div>;
+}
