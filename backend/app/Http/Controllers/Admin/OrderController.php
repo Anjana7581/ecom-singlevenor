@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AdminNotification;
 use App\Models\Order;
+use App\Services\EmailService;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,37 +23,69 @@ class OrderController extends Controller
                     ->orWhere('name', 'like', "%{$s}%")
                     ->orWhere('phone', 'like', "%{$s}%")
             ))
-            ->latest()->paginate(10)->withQueryString();
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('pages.admin.orders.index', ['title' => 'Orders', 'orders' => $orders]);
+        return view('pages.admin.orders.index', [
+            'title' => 'Orders',
+            'orders' => $orders,
+        ]);
     }
 
     public function show(Order $order)
     {
         $order->load(['items.product', 'items.variant']);
 
-        return view('pages.admin.orders.show', ['title' => 'Order ' . $order->order_number, 'order' => $order]);
+        return view('pages.admin.orders.show', [
+            'title' => 'Order ' . $order->order_number,
+            'order' => $order,
+        ]);
     }
 
-    public function update(Request $request, Order $order, StockService $stock)
-    {
+    public function update(
+        Request $request,
+        Order $order,
+        StockService $stock,
+        EmailService $emails
+    ) {
         $data = $request->validate([
             'status' => ['required', Rule::in(array_keys(Order::STATUSES))],
         ]);
 
         if ($order->status === 'cancelled') {
-            return back()->with('error', 'A cancelled order cannot be changed.');
+            return back()->with(
+                'error',
+                'A cancelled order cannot be changed.'
+            );
         }
 
-        if ($data['status'] === 'cancelled') {
+        $oldStatus = $order->status;
+        $newStatus = $data['status'];
+
+        // No work if the status has not changed.
+        if ($oldStatus === $newStatus) {
+            return back()->with('success', 'Order status is unchanged.');
+        }
+
+        // Cancel order and restore stock.
+        if ($newStatus === 'cancelled') {
             DB::transaction(function () use ($order, $stock) {
-                // Only restore stock when it was deducted: COD at placement or Razorpay after capture.
-                // Variant orders give the stock back to the exact variant (colour) that was ordered.
-                if ($order->payment_method === 'cod' || $order->payment_status === 'paid') {
+                if (
+                    $order->payment_method === 'cod' ||
+                    $order->payment_status === 'paid'
+                ) {
                     $stock->restore($order->items()->get());
                 }
-                $order->update(['status' => 'cancelled']);
+
+                $order->update([
+                    'status' => 'cancelled',
+                ]);
             });
+
+            // Send email only after the transaction succeeds.
+            $order->refresh();
+            $emails->orderStatus($order, $oldStatus);
 
             AdminNotification::notifyAdmin(
                 'order_cancelled',
@@ -61,63 +94,77 @@ class OrderController extends Controller
                 '/admin/orders/' . $order->id
             );
 
-            return back()->with('success', 'Order cancelled and stock restored.');
+            return back()->with(
+                'success',
+                'Order cancelled and stock restored.'
+            );
         }
 
-        $oldStatus = $order->status;
-        $order->update(['status' => $data['status']]);
+        // Update normal order status.
+        $order->update([
+            'status' => $newStatus,
+        ]);
 
-        // Only notify when status actually changed
-        if ($oldStatus !== $data['status']) {
-            if ($data['status'] === 'shipped') {
-                AdminNotification::notifyAdmin(
-                    'order_shipped',
-                    'Order ' . $order->order_number . ' Shipped',
-                    'Order marked as shipped.',
-                    '/admin/orders/' . $order->id
-                );
-            }
+        $order->refresh();
 
-            if ($data['status'] === 'delivered') {
-                AdminNotification::notifyAdmin(
-                    'order_delivered',
-                    'Order ' . $order->order_number . ' Delivered',
-                    'Order marked as delivered.',
-                    '/admin/orders/' . $order->id
-                );
-            }
+        // Send customer email after successful update.
+        $emails->orderStatus($order, $oldStatus);
 
-            if ($data['status'] === 'processing') {
-                AdminNotification::notifyAdmin(
-                    'order_placed',
-                    'Order ' . $order->order_number . ' Processing',
-                    'Order moved to processing.',
-                    '/admin/orders/' . $order->id
-                );
-            }
+        // Existing admin notifications.
+        if ($newStatus === 'shipped') {
+            AdminNotification::notifyAdmin(
+                'order_shipped',
+                'Order ' . $order->order_number . ' Shipped',
+                'Order marked as shipped.',
+                '/admin/orders/' . $order->id
+            );
+        }
+
+        if ($newStatus === 'delivered') {
+            AdminNotification::notifyAdmin(
+                'order_delivered',
+                'Order ' . $order->order_number . ' Delivered',
+                'Order marked as delivered.',
+                '/admin/orders/' . $order->id
+            );
         }
 
         return back()->with('success', 'Order status updated.');
     }
+
     public function invoice(Order $order)
     {
         $order->load(['items.product', 'items.variant']);
-        return view('pages.admin.orders.invoice', compact('order'));
+
+        return view(
+            'pages.admin.orders.invoice',
+            compact('order')
+        );
     }
 
     public function label(Order $order)
     {
         $order->load(['items.product', 'items.variant']);
-        return view('pages.admin.orders.label', compact('order'));
+
+        return view(
+            'pages.admin.orders.label',
+            compact('order')
+        );
     }
+
     public function destroy(Order $order)
     {
         if ($order->status !== 'cancelled') {
-            return back()->with('error', 'Only cancelled orders can be deleted. Cancel the order first.');
+            return back()->with(
+                'error',
+                'Only cancelled orders can be deleted. Cancel the order first.'
+            );
         }
 
         $order->delete();
 
-        return redirect()->route('admin.orders.index')->with('success', 'Order deleted.');
+        return redirect()
+            ->route('admin.orders.index')
+            ->with('success', 'Order deleted.');
     }
 }

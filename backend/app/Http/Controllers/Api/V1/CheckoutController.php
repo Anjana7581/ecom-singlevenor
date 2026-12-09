@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\CartService;
+use App\Services\EmailService;
 use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +18,12 @@ use Throwable;
 
 class CheckoutController extends Controller
 {
-    public function place(Request $request, CartService $cart, StockService $stock)
-    {
+    public function place(
+        Request $request,
+        CartService $cart,
+        StockService $stock,
+        EmailService $emails
+    ) {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'regex:/^[0-9+\-\s]{10,15}$/'],
@@ -33,13 +38,19 @@ class CheckoutController extends Controller
             'save_address' => ['nullable', 'boolean'],
         ]);
 
-        if ($data['payment_method'] === 'razorpay' &&
-            (!config('services.razorpay.key_id') || !config('services.razorpay.key_secret'))) {
+        if (
+            $data['payment_method'] === 'razorpay' &&
+            (
+                !config('services.razorpay.key_id') ||
+                !config('services.razorpay.key_secret')
+            )
+        ) {
             return response()->json([
                 'message' => 'Online payment is not configured. Please choose Cash on Delivery.',
             ], 422);
         }
 
+        // Create order and reserve stock where applicable.
         $order = DB::transaction(function () use ($data, $request, $cart, $stock) {
             $items = $cart->items();
 
@@ -60,11 +71,13 @@ class CheckoutController extends Controller
                 $items->pluck('variant_id')->filter()->unique()->all()
             )->lockForUpdate()->get()->keyBy('id');
 
-            foreach ($items->groupBy(
-                fn ($item) => $item->variant_id
-                    ? 'v' . $item->variant_id
-                    : 'p' . $item->product->id
-            ) as $rows) {
+            foreach (
+                $items->groupBy(
+                    fn ($item) => $item->variant_id
+                        ? 'v' . $item->variant_id
+                        : 'p' . $item->product->id
+                ) as $rows
+            ) {
                 $first = $rows->first();
                 $required = (int) $rows->sum('qty');
 
@@ -99,6 +112,7 @@ class CheckoutController extends Controller
                 'status' => 'pending',
             ]);
 
+            // Save order items.
             foreach ($items as $item) {
                 $order->items()->create([
                     'product_id' => $item->product->id,
@@ -116,7 +130,7 @@ class CheckoutController extends Controller
             }
 
             // COD stock is deducted immediately.
-            // Online stock is deducted only after verified payment.
+            // Razorpay stock is deducted after successful payment.
             if ($data['payment_method'] === 'cod') {
                 $stock->deduct($order->items()->get());
             }
@@ -152,6 +166,9 @@ class CheckoutController extends Controller
             }
         }
 
+        // =====================================
+        // CASH ON DELIVERY
+        // =====================================
         if ($order->payment_method === 'cod') {
             AdminNotification::notifyAdmin(
                 'order_placed',
@@ -159,6 +176,9 @@ class CheckoutController extends Controller
                 'COD order of Rs.' . number_format($order->total) . ' by ' . $order->name,
                 '/admin/orders/' . $order->id
             );
+
+            // Send order confirmation.
+            $emails->orderConfirmation($order);
 
             $cart->clear();
 
@@ -173,7 +193,9 @@ class CheckoutController extends Controller
             ], 201);
         }
 
-        // Create the Razorpay payment order.
+        // =====================================
+        // RAZORPAY ORDER CREATION
+        // =====================================
         try {
             $response = Http::withBasicAuth(
                 config('services.razorpay.key_id'),
@@ -191,14 +213,18 @@ class CheckoutController extends Controller
             );
 
             if (!$response->successful() || !$response->json('id')) {
-                throw new \RuntimeException('Razorpay could not create a payment order.');
+                throw new \RuntimeException(
+                    'Razorpay could not create a payment order.'
+                );
             }
 
             $order->update([
                 'razorpay_order_id' => $response->json('id'),
             ]);
 
-            session(['pending_payment_order' => $order->order_number]);
+            session([
+                'pending_payment_order' => $order->order_number,
+            ]);
 
             return response()->json([
                 'message' => 'Payment order created.',
@@ -212,6 +238,7 @@ class CheckoutController extends Controller
                     'total' => $order->total,
                 ],
             ], 201);
+
         } catch (Throwable $e) {
             report($e);
 
@@ -224,10 +251,14 @@ class CheckoutController extends Controller
         }
     }
 
+    // =====================================
+    // RAZORPAY PAYMENT VERIFICATION
+    // =====================================
     public function verifyPayment(
         Request $request,
         CartService $cart,
-        StockService $stock
+        StockService $stock,
+        EmailService $emails
     ) {
         $data = $request->validate([
             'razorpay_payment_id' => ['required', 'string', 'max:100'],
@@ -243,10 +274,14 @@ class CheckoutController extends Controller
             ->firstOrFail();
 
         abort_unless(
-            hash_equals((string) $order->razorpay_order_id, $data['razorpay_order_id']),
+            hash_equals(
+                (string) $order->razorpay_order_id,
+                $data['razorpay_order_id']
+            ),
             403
         );
 
+        // Verify Razorpay signature.
         $expected = hash_hmac(
             'sha256',
             $order->razorpay_order_id . '|' . $data['razorpay_payment_id'],
@@ -259,7 +294,7 @@ class CheckoutController extends Controller
             ], 422);
         }
 
-        // Confirm the payment directly with Razorpay.
+        // Confirm payment directly with Razorpay.
         $paymentResponse = Http::withBasicAuth(
             config('services.razorpay.key_id'),
             config('services.razorpay.key_secret')
@@ -285,6 +320,7 @@ class CheckoutController extends Controller
             ], 422);
         }
 
+        // Capture payment if it is only authorised.
         if (($payment['status'] ?? null) === 'authorized') {
             $capture = Http::withBasicAuth(
                 config('services.razorpay.key_id'),
@@ -297,7 +333,10 @@ class CheckoutController extends Controller
                 ]
             );
 
-            if (!$capture->successful() || $capture->json('status') !== 'captured') {
+            if (
+                !$capture->successful() ||
+                $capture->json('status') !== 'captured'
+            ) {
                 return response()->json([
                     'message' => 'Payment is authorised but not yet captured. Please contact the store.',
                 ], 409);
@@ -312,13 +351,18 @@ class CheckoutController extends Controller
             ], 422);
         }
 
-        $wasAlreadyPaid = $order->payment_status === 'paid';
-
-        DB::transaction(function () use ($order, $data, $stock) {
-            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+        // Lock the order and update payment only once.
+        $paymentUpdated = DB::transaction(function () use (
+            $order,
+            $data,
+            $stock
+        ) {
+            $locked = Order::whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if ($locked->payment_status === 'paid') {
-                return;
+                return false;
             }
 
             $stock->deduct(
@@ -332,9 +376,15 @@ class CheckoutController extends Controller
                 'razorpay_payment_id' => $data['razorpay_payment_id'],
                 'status' => 'confirmed',
             ]);
+
+            return true;
         });
 
-        if (!$wasAlreadyPaid) {
+        // Send notifications and emails only for the first successful update.
+        if ($paymentUpdated) {
+            $order->refresh();
+            $order->load('items');
+
             AdminNotification::notifyAdmin(
                 'order_placed',
                 'New Order ' . $order->order_number,
@@ -348,9 +398,14 @@ class CheckoutController extends Controller
                 'Rs.' . number_format($order->total) . ' received via Razorpay',
                 '/admin/orders/' . $order->id
             );
+
+            // Send order and payment confirmation emails.
+            $emails->orderConfirmation($order);
+            $emails->paymentConfirmation($order);
         }
 
         $cart->clear();
+
         session()->forget('pending_payment_order');
 
         return response()->json([

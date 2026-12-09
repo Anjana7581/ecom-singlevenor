@@ -18,6 +18,11 @@ class MenuHelper
                 'path' => '/admin/orders',
             ],
             [
+                'icon' => 'task',
+                'name' => 'Returns',
+                'path' => '/admin/returns',
+            ],
+            [
                 'icon' => 'ecommerce',
                 'name' => 'Products',
                 'subItems' => [

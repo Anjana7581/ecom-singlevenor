@@ -30,7 +30,10 @@ class Order extends Model
     {
         return $this->belongsTo(User::class);
     }
-
+    public function returnRequests()
+    {
+        return $this->hasMany(\App\Models\ReturnRequest::class);
+    }
     // phone in WhatsApp format (adds India code 91 to 10 digit numbers)
     public function getWhatsappPhoneAttribute(): string
     {

@@ -98,17 +98,57 @@ class CustomerCommerceController extends Controller
         return response()->json(['wishlisted' => true], 201);
     }
 
-    public function orders(Request $request)
-    {
-        $orders = $request->user()->orders()->with('items')->latest()->paginate(10);
-        return response()->json($orders);
+
+
+public function orders(Request $request)
+{
+    $orders = $request->user()
+        ->orders()
+        ->with([
+            'items.product',
+            'items.variant',
+            'returnRequests.items',
+        ])
+        ->latest()
+        ->paginate(10);
+
+    foreach ($orders->getCollection() as $order) {
+        $order->items->each(function ($item) {
+            $item->append([
+                'display_image',
+                'display_name',
+                'variant_label',
+            ]);
+        });
     }
 
-    public function order(Request $request, string $number)
-    {
-        $order = $request->user()->orders()->with('items')->where('order_number', $number)->firstOrFail();
-        return response()->json(['data' => $order]);
-    }
+    return response()->json($orders);
+}
+
+public function order(Request $request, string $number)
+{
+    $order = $request->user()
+        ->orders()
+        ->with([
+            'items.product',
+            'items.variant',
+            'returnRequests.items',
+        ])
+        ->where('order_number', $number)
+        ->firstOrFail();
+
+    $order->items->each(function ($item) {
+        $item->append([
+            'display_image',
+            'display_name',
+            'variant_label',
+        ]);
+    });
+
+    return response()->json(['data' => $order]);
+}
+
+
 
     public function addresses(Request $request)
     {

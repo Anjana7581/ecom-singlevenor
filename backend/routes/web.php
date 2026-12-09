@@ -21,6 +21,8 @@ use App\Http\Controllers\Store\ShopController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Api\V1\CheckoutController as ApiCheckoutController;
+use App\Http\Controllers\Api\V1\CustomerReturnController;
+use App\Http\Controllers\Admin\ReturnRequestController;
 use Illuminate\Support\Facades\Route;
 
 // ================= STOREFRONT (public) =================
@@ -136,7 +138,30 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('brands', BrandController::class);
         Route::resource('banners', BannerController::class)->except(['show']);
         Route::resource('users', UserController::class);
+// Return management
+Route::get('returns', [ReturnRequestController::class, 'index'])
+    ->name('returns.index');
 
+Route::get('returns/{returnRequest}', [ReturnRequestController::class, 'show'])
+    ->name('returns.show');
+
+Route::get('returns/{returnRequest}/media/{media}', [ReturnRequestController::class, 'media'])
+    ->name('returns.media');
+
+Route::post('returns/{returnRequest}/approve', [ReturnRequestController::class, 'approve'])
+    ->name('returns.approve');
+
+Route::post('returns/{returnRequest}/reject', [ReturnRequestController::class, 'reject'])
+    ->name('returns.reject');
+
+Route::post('returns/{returnRequest}/received', [ReturnRequestController::class, 'markReceived'])
+    ->name('returns.received');
+
+Route::post('returns/{returnRequest}/complete', [ReturnRequestController::class, 'complete'])
+    ->name('returns.complete');
+
+Route::patch('returns/{returnRequest}/refund', [ReturnRequestController::class, 'updateRefund'])
+    ->name('returns.refund');
         // ================= ADMIN PRODUCT REVIEWS =================
         Route::get('reviews', [AdminReviewController::class, 'index'])->name('reviews.index');
         Route::post('reviews/{review}/approve', [AdminReviewController::class, 'approve'])->name('reviews.approve');
@@ -187,6 +212,10 @@ Route::prefix('api/v1')->name('api.v1.')->group(function () {
     Route::get('/settings', [ApiStorefrontController::class, 'settings']);
 Route::post('/checkout', [ApiCheckoutController::class, 'place'])
     ->middleware('throttle:10,1');
+// Customer returns
+Route::get('/returns', [CustomerReturnController::class, 'index']);
+Route::post('/orders/{number}/returns', [CustomerReturnController::class, 'store']);
+Route::get('/returns/{returnRequest}', [CustomerReturnController::class, 'show']);
 
 Route::post('/checkout/razorpay/verify', [ApiCheckoutController::class, 'verifyPayment'])
     ->middleware('throttle:10,1');
